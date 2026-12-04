@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GroupInbox } from "./GroupInbox";
@@ -17,6 +17,18 @@ const schedules = vi.hoisted(() => ({
 
 vi.mock("../bookings.service", () => ({ bookingsService: { forGroup: bookings.forGroup } }));
 vi.mock("@/features/groupAvailability/services/groupAvailability.service", () => ({ groupAvailabilityService: schedules }));
+
+/**
+ * La bandeja monta el control del día, y ese control no ofrece bloquear un día que ya pasó (ronda 11):
+ * lee el reloj de la app. Acá el reloj se fija detrás del día del pedido, igual que en la prueba del
+ * control; si dependiera del calendario real, el pedido de prueba quedaría en el pasado y la bandeja
+ * dejaría de abrir el diálogo sin que hubiera cambiado nada en el producto.
+ */
+const clock = vi.hoisted(() => ({ today: "2026-11-01" }));
+vi.mock("@/lib/format", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/format")>();
+    return { ...actual, todayInMexico: () => clock.today };
+});
 
 const GROUP = 7;
 
@@ -66,6 +78,7 @@ beforeEach(() => {
     schedules.createBusySchedule.mockResolvedValue({ id: "busy_99" });
     schedules.removeBusySchedule.mockResolvedValue(undefined);
     schedules.removeAvailability.mockResolvedValue(undefined);
+    clock.today = "2026-11-01";
 });
 
 describe("S26 · la bandeja bloquea un día", () => {
@@ -83,7 +96,10 @@ describe("S26 · la bandeja bloquea un día", () => {
         const user = userEvent.setup();
         renderInbox();
 
-        await user.click(await screen.findByRole("button", { name: /^Bloquear el día/ }));
+        const control = await screen.findByRole("button", { name: /^Bloquear el día/ });
+        // El control no opera hasta leer el día: se habilita y después se pulsa.
+        await waitFor(() => expect(control).toBeEnabled());
+        await user.click(control);
         const dialog = screen.getByRole("dialog", { name: "Bloquear este día" });
         await user.click(within(dialog).getByRole("button", { name: "Bloquear día" }));
 
