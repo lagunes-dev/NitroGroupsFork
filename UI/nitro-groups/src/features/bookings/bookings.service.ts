@@ -1,5 +1,7 @@
 import { apiClient } from "@/lib/api-client";
-import type { CreateEventRequestBody, EventRequest, EventRequestStatus } from "./types";
+import type { CheckoutNotePayload } from "./checkoutNotes";
+import type { EventRequestSignals } from "./signals";
+import type { CreateEventRequestBody, EventRequest, EventRequestStatus, EventReview } from "./types";
 
 /** API de solicitudes de evento. El usuario siempre sale del token (apiClient lo adjunta). */
 export const bookingsService = {
@@ -23,6 +25,21 @@ export const bookingsService = {
 
     postMessage: async (id: number, body: string) =>
         (await apiClient.post(`/event-requests/${id}/messages`, { body })).data,
+
+    /** D7: the client's review of an accepted event that already happened (one per event). */
+    review: async (id: number, body: { rating: number; comment?: string }) =>
+        (await apiClient.post<EventReview>(`/event-requests/${id}/review`, body)).data,
+
+    /**
+     * Ronda 9: cómo pagar. Solo el cliente de un evento aceptado lo puede leer; cualquier otro caso
+     * responde 404, igual que el detalle del pedido. La app no cobra ni interviene.
+     */
+    checkoutNotes: async (id: number) =>
+        (await apiClient.get<CheckoutNotePayload[]>(`/event-requests/${id}/checkout-notes`)).data,
+
+    /** D6: the day clash and the budget comparison of one request of that group. */
+    signals: async (groupId: number, id: number) =>
+        (await apiClient.get<EventRequestSignals>(`/groups/${groupId}/event-requests/${id}/signals`)).data,
 };
 
 /** Mensaje de error de la API (ProblemDetails) en lenguaje de la interfaz. */

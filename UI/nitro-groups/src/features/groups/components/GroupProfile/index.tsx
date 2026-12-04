@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MusicGroup } from "../../types/MusicGroup";
-import Link from "next/link";
-import { ROUTES } from "@/config/routes";
-import { Button } from "@/components/ui/Button";
+import { NoGroupPaths } from "@/features/membership/components/NoGroupPaths";
 import { groupsService } from "../../services/groups.service";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import GroupProfileView from "./GroupProfileView";
@@ -20,9 +18,10 @@ const emptyGroup: MusicGroup = {
   hourlyRate: 0, minimumDurationHours: 0, setupTimeMinutes: 0,
   averageRating: 0, totalReviews: 0, viewCount: 0, bookingCount: 0,
   isVerified: false, isFeatured: false, isAcceptingBookings: false, active: false,
+  paymentInstructions: "",
 };
 
-export default function GroupProfile({ mode = "private", slug, initialGroup }: GroupProfileProps) {
+export default function GroupProfile({ mode = "private", slug, initialGroup, startInEdit = false, onEditingChange }: GroupProfileProps) {
   const { user: currentUser, isLoading: isUserLoading, isError: isUserError } = useCurrentUser();
   const userId = currentUser?.id;
   const isPublic = mode === "public";
@@ -30,8 +29,25 @@ export default function GroupProfile({ mode = "private", slug, initialGroup }: G
   const queryClient = useQueryClient();
   const [group, setGroup] = useState<MusicGroup>(initialGroup ?? emptyGroup);
   const [originalGroup, setOriginalGroup] = useState<MusicGroup>(initialGroup ?? emptyGroup);
-  const [isEditing, setIsEditing] = useState(false);
-  const [selectedGenres, setSelectedGenres] = useState<number[]>([]);
+  /*
+   * Ronda 10: un caller puede pedir el formulario de entrada (el manager que quiere editar su grupo en
+   * un toque). Abrirlo así tiene que inicializar los géneros igual que "Editar perfil": un formulario
+   * que arranca sin ellos borra los del grupo en el primer guardado.
+   */
+  const opensInEdit = !isPublic && startInEdit;
+  const [isEditing, setIsEditing] = useState(opensInEdit && Boolean(initialGroup));
+  /*
+   * Ronda 10: the panel above folds the profile. While this is `true` what is on screen is the form,
+   * not the read view, and the panel has to name that screen.
+   */
+  useEffect(() => {
+    onEditingChange?.(isEditing);
+  }, [isEditing, onEditingChange]);
+  const [selectedGenres, setSelectedGenres] = useState<number[]>(
+    opensInEdit && initialGroup ? initialGroup.genres?.map((genre) => genre.id) ?? [] : []
+  );
+  /* Todavía falta el grupo: el formulario se abre en cuanto llega, con sus datos y sus géneros. */
+  const [waitsForGroupToEdit, setWaitsForGroupToEdit] = useState(opensInEdit && !initialGroup);
 
   const shouldFetch =
     !initialGroup && (!isPublic || Boolean(slug)) && (!isPublic ? Boolean(userId) : true);
@@ -52,8 +68,10 @@ export default function GroupProfile({ mode = "private", slug, initialGroup }: G
     refetchOnWindowFocus: false,
     refetchOnMount: true,
     refetchOnReconnect: false,
-    retry: 5,
-    retryDelay: 3000,
+    // A 404 can be transient right after onboarding (the group is created by an outbox event), so retry briefly;
+    // anything longer leaves a user without a group staring at an empty panel.
+    retry: 3,
+    retryDelay: 1500,
     enabled: shouldFetch,
   });
 
@@ -83,6 +101,8 @@ export default function GroupProfile({ mode = "private", slug, initialGroup }: G
         minimumDurationHours: payload.minimumDurationHours,
         setupTimeMinutes: payload.setupTimeMinutes,
         isAcceptingBookings: payload.isAcceptingBookings,
+        // Ronda 9: se envía siempre; vacío es cómo el grupo dice que no lo cargó.
+        paymentInstructions: payload.paymentInstructions ?? "",
         profilePictureUrl: payload.profilePictureUrl,
         coverImageUrl: payload.coverImageUrl,
       };
@@ -117,6 +137,11 @@ export default function GroupProfile({ mode = "private", slug, initialGroup }: G
     setSyncedSource(source);
     setGroup(source);
     setOriginalGroup(source);
+    if (waitsForGroupToEdit) {
+      setWaitsForGroupToEdit(false);
+      setSelectedGenres(source.genres?.map((genre) => genre.id) ?? []);
+      setIsEditing(true);
+    }
   }
 
   /* ── handlers ── */
@@ -142,15 +167,7 @@ export default function GroupProfile({ mode = "private", slug, initialGroup }: G
       <p className="mt-3 text-tinta-2">Recarga la página en un momento. Si sigue igual, vuelve a iniciar sesión.</p>
     </div>
   );
-  if (shouldFetch && groupQuery.isError) return (
-    <div className="max-w-[56ch] pt-14">
-      <p className="type-heading text-3xl">Todavía no encontramos tu grupo</p>
-      <p className="mt-3 text-tinta-2">Crea el perfil de tu grupo para empezar a recibir solicitudes.</p>
-      <Button asChild className="mt-6">
-        <Link href={ROUTES.AUTH.ONBOARDING}>Crear mi grupo</Link>
-      </Button>
-    </div>
-  );
+  if (shouldFetch && groupQuery.isError) return <NoGroupPaths />;
 
   if (isEditing && !isPublic) {
     return (
@@ -191,7 +208,7 @@ function ProfileSkeleton() {
           <div className="h-4 w-44 bg-fondo-2" />
         </div>
       </div>
-      <div aria-hidden className="mt-8 h-[7.5rem] bg-fondo-2 xl:h-[5.25rem]" />
+      <div aria-hidden className="mt-8 h-[14.75rem] rounded-[12px] bg-fondo-2 sm:h-[10.25rem] xl:h-[5.75rem]" />
     </div>
   );
 }

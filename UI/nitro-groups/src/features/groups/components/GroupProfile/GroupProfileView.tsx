@@ -42,12 +42,12 @@ export default function GroupProfileView({ group, isPublic, toggleEdit }: GroupP
             {group.isAcceptingBookings ? (
               <span className="inline-flex items-center gap-2 text-ok">
                 <span aria-hidden className="size-2 rounded-full bg-current" />
-                Recibiendo solicitudes
+                Recibiendo pedidos de fecha
               </span>
             ) : (
               <span className="inline-flex items-center gap-2 text-tinta-2">
                 <span aria-hidden className="size-2 rounded-full border-2 border-current" />
-                Solicitudes en pausa
+                Pedidos de fecha en pausa
               </span>
             )}
             {group.isVerified && (
@@ -60,7 +60,7 @@ export default function GroupProfileView({ group, isPublic, toggleEdit }: GroupP
         </div>
 
         {!isPublic && (
-          <div className="col-span-2 flex flex-wrap gap-2 md:col-span-1 md:justify-end">
+          <div className="col-span-2 flex gap-2 md:col-span-1 md:justify-end [&>*]:flex-1 md:[&>*]:flex-none">
             <Button variant="secondary" onClick={toggleEdit}>
               <Pencil aria-hidden /> Editar perfil
             </Button>
@@ -76,31 +76,42 @@ export default function GroupProfileView({ group, isPublic, toggleEdit }: GroupP
       </div>
 
       {(group.description || genres.length > 0) && (
-        <div className="mt-6 max-w-[64ch] space-y-1">
+        <div className="mt-6 max-w-[64ch] space-y-2">
           {group.description && <p className="text-tinta">{group.description}</p>}
           {genres.length > 0 && <p className="text-tinta-2">{joinSpanish(genres)}</p>}
         </div>
       )}
 
-      <dl className="mt-8 grid grid-cols-2 gap-x-8 gap-y-5 bg-fondo-2 rounded-xl px-5 py-5 sm:grid-cols-3 md:px-6 xl:grid-cols-6">
+      <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 rounded-[12px] bg-fondo-2 p-5 sm:grid-cols-3 md:px-6 xl:grid-cols-[1fr_1.5fr_0.9fr_0.9fr_1fr_1.8fr]">
         {facts.map((fact) => (
           <div key={fact.label} className="min-w-0">
-            <dt className="text-sm text-tinta-2">{fact.label}</dt>
-            <dd className={`mt-1 tabular ${fact.missing ? "text-tinta-2" : "type-heading text-xl text-tinta"}`}>
+            <dt className="text-sm leading-5 text-tinta-2">{fact.label}</dt>
+            <dd
+              title={fact.value}
+              className={`type-heading mt-1 break-words text-lg leading-7 tabular sm:truncate ${fact.missing ? "text-tinta-2" : "text-tinta"}`}
+            >
               {fact.value}
             </dd>
           </div>
         ))}
       </dl>
 
+      {/*
+        Ronda 10: the manager could only read the group phone and "cómo pagar" inside the edit form,
+        three screens down a 5,572 px document. The API already sends both, so reading shows them,
+        compact, next to the city they belong to. The payment text is the group's own words: never a
+        control, truncated to two lines with the whole text on the element.
+      */}
+      {!isPublic && <ContactFacts group={group} />}
+
       {gaps.length > 0 && (
-        <div className="mt-0.5 flex flex-col gap-3 bg-fondo-2 rounded-xl px-5 py-4 sm:flex-row sm:items-center sm:justify-between md:px-6">
+        <div className="mt-4 flex flex-col gap-3 rounded-[12px] bg-fondo-2 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 md:px-6">
           <p className="text-tinta">
             <span className="text-tinta-2">A tu perfil le falta </span>
             {joinSpanish(gaps)}.
             <span className="text-tinta-2"> Con esos datos un cliente se decide sin tener que escribirte.</span>
           </p>
-          <Button size="sm" variant="link" onClick={toggleEdit} className="self-start px-0 sm:self-auto">
+          <Button size="sm" variant="link" onClick={toggleEdit} className="self-start px-0 sm:shrink-0 sm:self-auto">
             Completar perfil
           </Button>
         </div>
@@ -113,5 +124,45 @@ export default function GroupProfileView({ group, isPublic, toggleEdit }: GroupP
         </section>
       )}
     </header>
+  );
+}
+
+/** Phone and payment text: the two fields the manager used to open the form to check (ronda 10). */
+function ContactFacts({ group }: { group: MusicGroup }) {
+  const phone = group.phone?.trim() ?? "";
+  const payment = group.paymentInstructions?.trim() ?? "";
+
+  return (
+    <dl
+      aria-label="Teléfono y forma de pago"
+      className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 rounded-[12px] bg-fondo-2 px-5 py-4 sm:grid-cols-2 md:px-6"
+    >
+      <div className="min-w-0">
+        <dt className="text-sm leading-5 text-tinta-2">Teléfono del grupo</dt>
+        <dd className="mt-1 min-w-0">
+          <p className={`type-heading break-words text-lg leading-7 tabular ${phone ? "text-tinta" : "text-tinta-2"}`}>
+            {phone || "Sin definir"}
+          </p>
+          <p className="mt-1 text-sm leading-5 text-tinta-2">
+            Lo ven solo los integrantes activos de tu grupo, en sus toques.
+          </p>
+        </dd>
+      </div>
+
+      <div className="min-w-0">
+        <dt className="text-sm leading-5 text-tinta-2">Cómo pagar</dt>
+        <dd className="mt-1 min-w-0">
+          <p
+            title={payment || undefined}
+            className={`break-words text-tinta ${payment ? "line-clamp-2" : "text-tinta-2"}`}
+          >
+            {payment || "Sin definir"}
+          </p>
+          <p className="mt-1 text-sm leading-5 text-tinta-2">
+            Lo ve solo el cliente de un evento aceptado.
+          </p>
+        </dd>
+      </div>
+    </dl>
   );
 }
